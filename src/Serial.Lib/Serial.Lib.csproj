@@ -12,7 +12,10 @@
     <!-- AssemblyVersion is major.minor.0.0, DERIVED from the one place the number is written
          (VersionMajorMinor in the repo-root Directory.Build.props). Bump it THERE. -->
     <AssemblyVersion>$(VersionMajorMinor).0.0</AssemblyVersion>
-    <PackageId>Serial.Lib</PackageId>
+    <!-- The package id carries the org prefix (SharpAstro/.github#20). Up to 1.2 it was
+         published as Serial.Lib, deprecated on nuget.org in favour of this id; the move is why
+         2.0 is a major release. The assembly, the csproj and the namespace keep their names. -->
+    <PackageId>SharpAstro.Serial</PackageId>
     <Description>Serial port I/O that does one job well: cancellable, deadline-honouring reads and writes that never abort spuriously (the CH34x ERROR_OPERATION_ABORTED trap of System.IO.Ports async reads), a bounded open and close, typed failures (timeout with the partial reply, framing, device removed, port busy, I/O the driver never completed), and port enumeration with a stable hardware identity (USB VID/PID, serial number, socket location).</Description>
     <PackageTags>serial;serialport;com;uart;usb-serial;ch340;ftdi;astronomy</PackageTags>
     <Authors>Sebastian Godelet</Authors>

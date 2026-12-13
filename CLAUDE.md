@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Serial port I/O for .NET (`SharpAstro.Serial`, package `Serial.Lib`), extracted from TianWen so it is done
+Serial port I/O for .NET (`SharpAstro.Serial`, package `SharpAstro.Serial`, `Serial.Lib` up to 1.2), extracted from TianWen so it is done
 properly once. The design and its phasing live in tianwen's `docs/plans/serial-lib.md`; the README states the
 contract. Follows the SharpAstro library pattern (`../.github/docs/dotnet-ci-pattern.md`): the version is the one
 `<VersionMajorMinor>` in `Directory.Build.props`.
