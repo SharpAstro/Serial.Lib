@@ -66,8 +66,10 @@ number, device instance id, and the USB socket's location path (Windows device t
 `IdentityKey` renders the strongest one as a string (`usb:1a86:7523:SERIAL`, `socket:...`, `name:COM3`).
 
 On Linux with systemd 254 or later, udev gives one USB socket two names under `/dev/serial/by-path` (`...-usb-0:3:1.0` and
-`...-usbv2-0:3:1.0`), and lists them in an order that can change at a reboot. The identity is always the name without the
-USB revision, which is the one an older system has too.
+`...-usbv2-0:3:1.0`), and lists them in an order that can change at a reboot. The identity is the name without the USB
+revision, which is the one an older system has too. One case has no steady answer: a USB 2 and a USB 3 serial device in ports
+of the same number share that name, udev gives it to one of them, which can change at a reboot, and the other is known by the
+name with the revision.
 
 A Bluetooth serial port on Windows also says what it leads to (`SerialPortInfo.Bluetooth`): the paired device's address,
 its name and its Class of Device as Windows recorded them at pairing (`MajorClass`), or `IsIncoming` for Windows' own
