@@ -104,14 +104,26 @@ internal static class LinuxPortEnumerator
         return info with { DeviceInstanceId = device };
     }
 
+    /// <summary>
+    /// One link name per port, keyed on the port the link leads to. A port can have several: since systemd 254 udev names a
+    /// USB socket twice under <c>by-path</c>, <c>...-usb-0:3:1.0</c> and <c>...-usbv2-0:3:1.0</c>. They are listed in no
+    /// order, and not in the same one after a reboot, so the name taken is the first in ordinal order, never whichever came
+    /// last: a saved configuration is keyed on it. Under <c>by-path</c> that is the name without the USB revision, the only
+    /// one an older systemd makes, so an upgrade keeps the identity too.
+    /// </summary>
     private static Dictionary<string, string> LinksByTarget(ILinuxFileSystem fs, string directory)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var link in fs.List(directory))
         {
-            if (fs.ResolveLink(link) is { } target)
+            if (fs.ResolveLink(link) is not { } target)
             {
-                map[target] = Path.GetFileName(link);
+                continue;
+            }
+            var name = Path.GetFileName(link);
+            if (!map.TryGetValue(target, out var taken) || string.CompareOrdinal(name, taken) < 0)
+            {
+                map[target] = name;
             }
         }
         return map;
