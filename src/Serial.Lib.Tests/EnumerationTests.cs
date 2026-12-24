@@ -89,6 +89,51 @@ public sealed class EnumerationTests
         info.IdentityKey.ShouldBe("socket:pci-0000:00:14.0-usb-0:3:1.0-port0");
     }
 
+    /// <summary>
+    /// Since systemd 254 udev makes two by-path names for a USB port, in an order that can change at a reboot. The identity
+    /// must not change with it, and must stay the one older systems give, which know only the name without the revision.
+    /// </summary>
+    [Theory]
+    [InlineData("usb-0", "usbv2-0")]
+    [InlineData("usbv2-0", "usb-0")]
+    public void ASocketWithTwoNamesHasOneIdentityInWhicheverOrderTheyAreListed(string first, string second)
+    {
+        var fs = new FakeLinuxFs();
+        foreach (var bus in new[] { first, second })
+        {
+            fs.Link($"/dev/serial/by-path/pci-0000:00:14.0-{bus}:3:1.0-port0", "/dev/ttyUSB0")
+                .Link($"/dev/serial/by-path/pci-0000:00:14.0-{bus}:4:1.0-port0", "/dev/ttyUSB1");
+        }
+
+        var ports = LinuxPortEnumerator.Describe(["/dev/ttyUSB0", "/dev/ttyUSB1"], fs);
+
+        ports.Select(p => p.IdentityKey).ShouldBe(
+            ["socket:pci-0000:00:14.0-usb-0:3:1.0-port0", "socket:pci-0000:00:14.0-usb-0:4:1.0-port0"]);
+    }
+
+    /// <summary>
+    /// The name without the revision can be missing: a USB 2 and a USB 3 device in ports of the same number share it, and udev
+    /// gives it to one of them. The other still has a socket, not only its enumeration-order name.
+    /// </summary>
+    [Fact]
+    public void ASocketNamedOnlyWithItsUsbRevisionIsKeyedOnThatName()
+    {
+        var fs = new FakeLinuxFs().Link("/dev/serial/by-path/pci-0000:00:14.0-usbv3-0:3:1.0-port0", "/dev/ttyUSB0");
+
+        LinuxPortEnumerator.Describe(["/dev/ttyUSB0"], fs).ShouldHaveSingleItem()
+            .IdentityKey.ShouldBe("socket:pci-0000:00:14.0-usbv3-0:3:1.0-port0");
+    }
+
+    [Theory]
+    [InlineData("usb-1a86_USB_Serial-if00-port0", "usb-focuser")]
+    [InlineData("usb-focuser", "usb-1a86_USB_Serial-if00-port0")]
+    public void ADeviceWithTwoByIdNamesIsGivenTheSameOneInWhicheverOrderTheyAreListed(string first, string second)
+    {
+        var fs = new FakeLinuxFs().Link($"/dev/serial/by-id/{first}", "/dev/ttyUSB0").Link($"/dev/serial/by-id/{second}", "/dev/ttyUSB0");
+
+        LinuxPortEnumerator.Describe(["/dev/ttyUSB0"], fs).ShouldHaveSingleItem().ById.ShouldBe("usb-1a86_USB_Serial-if00-port0");
+    }
+
     [Fact]
     public void ACdcAcmDeviceWithASerialIsKeyedOnTheDevice()
     {

@@ -40,7 +40,8 @@ public sealed record SerialPortInfo(string PortName)
 
     /// <summary>
     /// The USB socket the device is plugged into: a Windows location path
-    /// (<c>PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(3)</c>) or a Linux <c>/dev/serial/by-path</c> name.
+    /// (<c>PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(3)</c>) or a Linux <c>/dev/serial/by-path</c> name. Where udev makes two names
+    /// for one socket (systemd 254 and later), it is always the one without the USB revision.
     /// </summary>
     public string? LocationPath { get; init; }
 
