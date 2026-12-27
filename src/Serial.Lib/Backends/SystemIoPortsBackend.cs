@@ -72,20 +72,16 @@ internal sealed class SystemIoPortsBackend : ISerialBackend
             }
             catch (TimeoutException)
             {
-                // The slice passed with nothing; look at the token again.
+                // The slice passed with nothing; look at the token again. Off Windows, also at the port: if a write running
+                // beside this read was the one to see a hang-up, System.IO.Ports only ever times this read out.
+                ThrowIfHungUp();
             }
         }
     }
 
     public int ReadAvailable(Span<byte> buffer)
     {
-        var available = _port.BytesToRead;
-        if (available < 0)
-        {
-            // Windows throws here for a device that is gone. Elsewhere the driver's refusal comes back as -1, and a read of
-            // that many bytes would be an ArgumentOutOfRangeException, which no caller takes for a fault of the port.
-            throw new IOException("the driver does not say how many bytes are waiting.");
-        }
+        var available = BytesWaiting();
         if (available == 0 || buffer.IsEmpty)
         {
             return 0;
@@ -108,7 +104,36 @@ internal sealed class SystemIoPortsBackend : ISerialBackend
     // SerialStream.WriteAsync ignores its token, so the write is the blocking one, bounded by WriteTimeout here and by
     // the core's deadline for a driver that ignores COMMTIMEOUTS.
     public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
-        => new ValueTask(Task.Run(() => _port.BaseStream.Write(data.Span), CancellationToken.None));
+        => new ValueTask(Task.Run(() => Write(data.Span), CancellationToken.None));
+
+    private void Write(ReadOnlySpan<byte> data)
+    {
+        // Off Windows, once a waiting read or write has seen the hang-up, System.IO.Ports serves no later request: a write
+        // would only wait out its timeout, and the port be given up as abandoned instead of named as removed.
+        ThrowIfHungUp();
+        _port.BaseStream.Write(data);
+    }
+
+    // Windows throws from the read or write itself, so it is not asked.
+    private void ThrowIfHungUp()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            _ = BytesWaiting();
+        }
+    }
+
+    private int BytesWaiting()
+    {
+        var waiting = _port.BytesToRead;
+        if (waiting < 0)
+        {
+            // Windows throws here for a device that is gone. Elsewhere the driver's refusal comes back as -1, and a read of
+            // that many bytes would be an ArgumentOutOfRangeException, which no caller takes for a fault of the port.
+            throw new IOException("the driver no longer answers for this port.");
+        }
+        return waiting;
+    }
 
     public void DiscardInBuffer() => _port.DiscardInBuffer();
 

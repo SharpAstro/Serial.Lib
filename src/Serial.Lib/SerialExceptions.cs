@@ -77,12 +77,21 @@ public sealed class SerialPortRemovedException : SerialException
     }
 }
 
-/// <summary>The port exists but another handle holds it.</summary>
+/// <summary>The port exists but another handle holds it or, off Windows, this user may not open it.</summary>
 public sealed class SerialPortBusyException : SerialException
 {
     public SerialPortBusyException(string portName, Exception? innerException = null)
-        : base(portName, $"{portName} is in use by another program or handle.", innerException)
+        : base(portName, Describe(portName, innerException), innerException)
     {
+    }
+
+    private static string Describe(string portName, Exception? cause)
+    {
+        // Off Windows the system's error number is in the inner exception of the denial; the same on Linux and macOS.
+        const int EPERM = 1, EACCES = 13;
+        return cause is UnauthorizedAccessException { InnerException: IOException { HResult: EPERM or EACCES } }
+            ? $"This user may not open {portName}. On Linux that usually takes membership in the group dialout."
+            : $"{portName} is in use by another program or handle.";
     }
 }
 

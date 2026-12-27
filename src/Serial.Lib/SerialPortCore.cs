@@ -188,10 +188,11 @@ internal sealed class SerialPortCore : ISerialPort
             _rx.AsSpan(_rxStart, count).CopyTo(drained);
             _rxStart = _rxEnd = 0;
 
-            // What the backend holds now, up to the caller's room, then the rest goes to the native discard.
-            while (count < drained.Length)
+            // What the backend holds now, up to the caller's room, then the rest goes to the native discard. It is asked even
+            // with no room left: off Windows only the ask says that the device is gone, since the discard says nothing.
+            int got;
+            do
             {
-                int got;
                 try
                 {
                     got = _backend.ReadAvailable(drained[count..]);
@@ -200,12 +201,9 @@ internal sealed class SerialPortCore : ISerialPort
                 {
                     throw Translate(ex, isWrite: false);
                 }
-                if (got == 0)
-                {
-                    break;
-                }
                 count += got;
             }
+            while (got > 0 && count < drained.Length);
             Guard(_backend.DiscardInBuffer);
             return count;
         }

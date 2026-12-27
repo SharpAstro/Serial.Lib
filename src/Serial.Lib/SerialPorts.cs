@@ -40,7 +40,7 @@ public static class SerialPorts
     /// <param name="timeProvider">The clock every deadline runs on.</param>
     /// <param name="cancellationToken">Cancels the open.</param>
     /// <exception cref="SerialPortNotFoundException">No such port.</exception>
-    /// <exception cref="SerialPortBusyException">Another handle holds it.</exception>
+    /// <exception cref="SerialPortBusyException">Another handle holds it or, off Windows, this user may not open it.</exception>
     /// <exception cref="SerialTimeoutException">The open did not finish in time (its handle is closed if it ever arrives).</exception>
     public static ValueTask<ISerialPort> OpenAsync(string portName, SerialSettings settings, TimeProvider timeProvider, CancellationToken cancellationToken = default)
     {
