@@ -255,6 +255,24 @@ public sealed class SerialPortCoreTests
         await Should.ThrowAsync<SerialTimeoutException>(async () => await ReadReplyAsync(port, ct));
     }
 
+    /// <summary>With no room to drain into, the backend is still asked: its discard alone may say nothing of a removal.</summary>
+    [Theory(Timeout = 10_000)]
+    [InlineData(0, "")]
+    [InlineData(4, "junk")]
+    public async Task ADiscardWithNoRoomLeftStillSaysThatTheDeviceIsGone(int room, string carried)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var backend = new FakeBackend();
+        var present = true;
+        await using var port = await OpenAsync(backend, ct, exists: _ => present);
+        backend.Feed("P#" + carried);
+        (await ReadReplyAsync(port, ct)).ShouldBe("P");
+        backend.ReadFault = new IOException("the driver no longer answers for this port.");
+        present = false;
+
+        Should.Throw<SerialPortRemovedException>(() => port.DiscardInput(new byte[room]));
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task ACloseThatNeverFinishesAbandonsTheHandleNotTheCaller()
     {
@@ -317,6 +335,20 @@ public sealed class SerialPortCoreTests
         var ex = await Should.ThrowAsync<SerialException>(async () => await OpenAsync(backend, ct));
 
         ex.ShouldBeOfType(expected);
+    }
+
+    [Theory(Timeout = 10_000)]
+    [InlineData(1, "This user may not open COM99. On Linux that usually takes membership in the group dialout.")]    // EPERM
+    [InlineData(13, "This user may not open COM99. On Linux that usually takes membership in the group dialout.")]   // EACCES
+    [InlineData(16, "COM99 is in use by another program or handle.")]                                                // EBUSY
+    public async Task ADeniedOpenSaysWhetherItIsPermissionOrAnotherHandle(int error, string message)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var backend = new FakeBackend { OpenFault = new UnauthorizedAccessException("Access to the port is denied.", new IOException("why", error)) };
+
+        var ex = await Should.ThrowAsync<SerialPortBusyException>(async () => await OpenAsync(backend, ct));
+
+        ex.Message.ShouldBe(message);
     }
 
     [Fact(Timeout = 10_000)]

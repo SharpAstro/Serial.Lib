@@ -34,6 +34,50 @@ public sealed class PulledCableTests
         await Should.ThrowAsync<SerialPortRemovedException>(async () => await port.ReadExactlyAsync(new byte[1], Timeout.InfiniteTimeSpan, ct));
     }
 
+    /// <summary>The first request to see the hang-up stops System.IO.Ports serving any later one; the second write shows it.</summary>
+    [Fact(Timeout = 10_000)]
+    public async Task EveryWriteAfterThePullSaysThatTheDeviceIsGone()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var device = new PseudoTerminal();
+        await using var port = await SerialPorts.OpenAsync(device.PortName, new SerialSettings(9600), ct);
+
+        device.Pull();
+
+        await Should.ThrowAsync<SerialPortRemovedException>(async () => await port.WriteAsync(":00#"u8.ToArray(), ct));
+        await Should.ThrowAsync<SerialPortRemovedException>(async () => await port.WriteAsync(":00#"u8.ToArray(), ct));
+        port.HasAbandonedIo.ShouldBeFalse();
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task AWaitingReadSaysThatTheDeviceIsGoneWhileAWriteWaitsBesideIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var device = new PseudoTerminal();
+        await using var port = await SerialPorts.OpenAsync(device.PortName, new SerialSettings(9600), ct);
+        var read = port.ReadExactlyAsync(new byte[1], Timeout.InfiniteTimeSpan, ct).AsTask();
+        // More than the terminal holds, with nobody reading the far end: the write waits.
+        var write = port.WriteAsync(new byte[1 << 20], ct).AsTask();
+        await Task.Delay(500, ct);
+
+        device.Pull();
+
+        await Should.ThrowAsync<SerialPortRemovedException>(() => read);
+        // How the stranded write ends is not what this test is about.
+        await Should.ThrowAsync<SerialException>(() => write);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task ADiscardWithNoRoomSaysThatTheDeviceIsGone()
+    {
+        using var device = new PseudoTerminal();
+        await using var port = await SerialPorts.OpenAsync(device.PortName, new SerialSettings(9600), TestContext.Current.CancellationToken);
+
+        device.Pull();
+
+        Should.Throw<SerialPortRemovedException>(() => port.DiscardInput(Span<byte>.Empty));
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task OpeningItAgainSaysThatThereIsNoSuchPort()
     {

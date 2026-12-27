@@ -72,6 +72,10 @@ internal sealed class FakeBackend : ISerialBackend
 
     public int ReadAvailable(Span<byte> buffer)
     {
+        if (ReadFault is { } fault)
+        {
+            throw fault;
+        }
         var n = 0;
         while (n < buffer.Length && _rx.Reader.TryRead(out var b))
         {
