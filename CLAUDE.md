@@ -16,6 +16,9 @@ SERIAL_LIB_BENCH_PORT=COM3 dotnet test --project src/Serial.Lib.Tests --filter "
 The bench tests need a myFocuserPro2-protocol focuser (a Gemini Focuser Pro) on the named port and only READ
 from it. They open the port once per class: every open resets a CH340 board.
 
+`PulledCableTests` run `SystemIoPortsBackend` on a pseudo-terminal, so on Linux only (CI, or WSL); elsewhere they skip. What
+`System.IO.Ports` says of a device that is gone differs by system, and no fake shows it.
+
 ## Layout
 
 - `ISerialPort` / `SerialPorts` / `SerialSettings` / `SerialPortInfo` / the `SerialException` family: the public API.
