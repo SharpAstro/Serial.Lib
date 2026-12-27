@@ -302,6 +302,23 @@ public sealed class SerialPortCoreTests
         await Should.ThrowAsync<SerialPortNotFoundException>(async () => await OpenAsync(backend, ct, exists: _ => false));
     }
 
+    /// <summary>Off Windows access is denied to every port that does not open. Only the error number inside says why.</summary>
+    [Theory(Timeout = 10_000)]
+    [InlineData(2, typeof(SerialPortNotFoundException))]   // ENOENT: the cable is out
+    [InlineData(6, typeof(SerialPortNotFoundException))]   // ENXIO
+    [InlineData(19, typeof(SerialPortNotFoundException))]  // ENODEV
+    [InlineData(13, typeof(SerialPortBusyException))]      // EACCES
+    [InlineData(16, typeof(SerialPortBusyException))]      // EBUSY
+    public async Task ADeniedOpenIsNamedByItsErrorNumber(int error, Type expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var backend = new FakeBackend { OpenFault = new UnauthorizedAccessException("Access to the port '/dev/ttyUSB0' is denied.", new IOException("why", error)) };
+
+        var ex = await Should.ThrowAsync<SerialException>(async () => await OpenAsync(backend, ct));
+
+        ex.ShouldBeOfType(expected);
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task AnOpenThatHangsTimesOutAndItsLateHandleIsClosed()
     {

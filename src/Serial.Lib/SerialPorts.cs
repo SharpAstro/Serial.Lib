@@ -78,6 +78,10 @@ public static class SerialPorts
             }
             await open.ConfigureAwait(false);
         }
+        catch (UnauthorizedAccessException ex) when (IsMissing(ex))
+        {
+            throw new SerialPortNotFoundException(portName, ex);
+        }
         catch (UnauthorizedAccessException ex)
         {
             throw new SerialPortBusyException(portName, ex);
@@ -92,6 +96,17 @@ public static class SerialPorts
         }
 
         return new SerialPortCore(backend, portName, settings, time, portExists, time.GetUtcNow());
+    }
+
+    /// <summary>
+    /// Off Windows <c>SerialPort.Open</c> denies access to every port that does not open, one that is not there included.
+    /// Why is in the inner exception, as the system's error number.
+    /// </summary>
+    private static bool IsMissing(UnauthorizedAccessException ex)
+    {
+        // The same numbers on Linux and macOS: the name is not there, or no device is behind it.
+        const int ENOENT = 2, ENXIO = 6, ENODEV = 19;
+        return ex.InnerException is IOException { HResult: ENOENT or ENXIO or ENODEV };
     }
 
     private static async Task CloseQuietlyAsync(ISerialBackend backend)

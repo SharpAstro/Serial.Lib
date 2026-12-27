@@ -40,6 +40,8 @@ var n = await port.ReadTerminatedAsync(reply, "#"u8.ToArray());   // throws Seri
 - A write still pending at its deadline marks the port (`HasAbandonedIo`); every later write throws
   `SerialIoAbandonedException` at once instead of stranding another thread.
 - A fault on a port that is no longer enumerated is `SerialPortRemovedException`, distinct from a timeout.
+- Opening a port that is not there is `SerialPortNotFoundException`, on every system. `SerialPortBusyException` is a port that
+  another handle holds or, off Windows, one that this user may not open.
 - Open and close are bounded; a close that cannot finish abandons the handle, not the caller.
 - Every exception derives from `SerialException`, which derives from `IOException`.
 - `OpenedAt` says when the open finished: opening resets many boards (every CH340 one), and some firmware saves

@@ -80,6 +80,12 @@ internal sealed class SystemIoPortsBackend : ISerialBackend
     public int ReadAvailable(Span<byte> buffer)
     {
         var available = _port.BytesToRead;
+        if (available < 0)
+        {
+            // Windows throws here for a device that is gone. Elsewhere the driver's refusal comes back as -1, and a read of
+            // that many bytes would be an ArgumentOutOfRangeException, which no caller takes for a fault of the port.
+            throw new IOException("the driver does not say how many bytes are waiting.");
+        }
         if (available == 0 || buffer.IsEmpty)
         {
             return 0;
