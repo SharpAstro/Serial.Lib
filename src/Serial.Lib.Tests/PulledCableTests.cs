@@ -65,8 +65,9 @@ public sealed class PulledCableTests
     }
 
     /// <summary>
-    /// The first request to see the hang-up stops System.IO.Ports serving any later one; the second wait shows it. The port
-    /// looks before it waits, so a wait that begins after the pull is asked of the backend itself.
+    /// A read looks at the port before it waits. Here the wait is called by itself, as when the pull comes between the two,
+    /// and has to look again before anything else: System.IO.Ports answers the first request after a hang-up with an
+    /// ObjectDisposedException, and later ones not at all.
     /// </summary>
     [Fact(Timeout = 10_000)]
     public async Task EveryWaitThatBeginsAfterThePullSaysThatTheDeviceIsGone()
@@ -79,7 +80,7 @@ public sealed class PulledCableTests
 
         device.Pull();
 
-        Should.Throw<Exception>(() => backend.ReadBlocking(new byte[1], ct));
+        Should.Throw<IOException>(() => backend.ReadBlocking(new byte[1], ct));
         Should.Throw<IOException>(() => backend.ReadBlocking(new byte[1], ct));
     }
 
