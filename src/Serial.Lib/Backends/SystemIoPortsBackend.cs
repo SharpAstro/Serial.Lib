@@ -53,7 +53,11 @@ internal sealed class SystemIoPortsBackend : ISerialBackend
         return new ValueTask<int>(Task.Run(() => ReadBlocking(buffer, cancellationToken), CancellationToken.None));
     }
 
-    private int ReadBlocking(Memory<byte> buffer, CancellationToken cancellationToken)
+    /// <summary>
+    /// The wait of <see cref="ReadAsync"/>, which looks at the port and its buffered bytes first. Internal for the test of
+    /// a wait that begins after a hang-up.
+    /// </summary>
+    internal int ReadBlocking(Memory<byte> buffer, CancellationToken cancellationToken)
     {
         // On Windows a ReadTimeout of n ms sets COMMTIMEOUTS to return at once with whatever is buffered, or wait up to
         // n ms for the first byte, so a slice returns as soon as anything arrives.
@@ -61,6 +65,9 @@ internal sealed class SystemIoPortsBackend : ISerialBackend
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // Off Windows, once a write running beside this read was the one to see a hang-up, System.IO.Ports only ever
+            // times the read out, so every slice asks the port first.
+            ThrowIfHungUp();
             try
             {
                 var got = _port.Read(_scratch, 0, Math.Min(buffer.Length, _scratch.Length));
@@ -72,9 +79,7 @@ internal sealed class SystemIoPortsBackend : ISerialBackend
             }
             catch (TimeoutException)
             {
-                // The slice passed with nothing; look at the token again. Off Windows, also at the port: if a write running
-                // beside this read was the one to see a hang-up, System.IO.Ports only ever times this read out.
-                ThrowIfHungUp();
+                // The slice passed with nothing; look at the token and the port again.
             }
         }
     }
