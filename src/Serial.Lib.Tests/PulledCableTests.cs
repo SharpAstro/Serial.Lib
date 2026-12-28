@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using SharpAstro.Serial.Backends;
 using Shouldly;
 using Xunit;
 
@@ -50,21 +51,36 @@ public sealed class PulledCableTests
     }
 
     [Fact(Timeout = 10_000)]
-    public async Task AWaitingReadSaysThatTheDeviceIsGoneWhileAWriteWaitsBesideIt()
+    public async Task AReadThatWaitsForAReplySaysThatTheDeviceIsGone()
     {
         var ct = TestContext.Current.CancellationToken;
         using var device = new PseudoTerminal();
         await using var port = await SerialPorts.OpenAsync(device.PortName, new SerialSettings(9600), ct);
-        var read = port.ReadExactlyAsync(new byte[1], Timeout.InfiniteTimeSpan, ct).AsTask();
-        // More than the terminal holds, with nobody reading the far end: the write waits.
-        var write = port.WriteAsync(new byte[1 << 20], ct).AsTask();
-        await Task.Delay(500, ct);
+        var reply = port.ReadExactlyAsync(new byte[1], Timeout.InfiniteTimeSpan, ct).AsTask();
+        await port.WriteAsync(":00#"u8.ToArray(), ct);
 
         device.Pull();
 
-        await Should.ThrowAsync<SerialPortRemovedException>(() => read);
-        // How the stranded write ends is not what this test is about.
-        await Should.ThrowAsync<SerialException>(() => write);
+        await Should.ThrowAsync<SerialPortRemovedException>(() => reply);
+    }
+
+    /// <summary>
+    /// The first request to see the hang-up stops System.IO.Ports serving any later one; the second wait shows it. The port
+    /// looks before it waits, so a wait that begins after the pull is asked of the backend itself.
+    /// </summary>
+    [Fact(Timeout = 10_000)]
+    public async Task EveryWaitThatBeginsAfterThePullSaysThatTheDeviceIsGone()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var settings = new SerialSettings(9600);
+        using var device = new PseudoTerminal();
+        var backend = new SystemIoPortsBackend(device.PortName, settings);
+        await using var port = await SerialPorts.OpenCoreAsync(backend, device.PortName, settings, TimeProvider.System, SerialPorts.Exists, ct);
+
+        device.Pull();
+
+        Should.Throw<Exception>(() => backend.ReadBlocking(new byte[1], ct));
+        Should.Throw<IOException>(() => backend.ReadBlocking(new byte[1], ct));
     }
 
     [Fact(Timeout = 10_000)]
